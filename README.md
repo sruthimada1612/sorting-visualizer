@@ -3,10 +3,6 @@
 A web-based **Sorting Visualizer** built using **HTML, CSS, and JavaScript**.  
 This project helps users understand how different sorting algorithms work through real-time visual animations.
 
----
-
-## 🚀 Live Demo
-👉 https://sruthimada1612.github.io/sorting-visualizer/
 
 ---
 
@@ -39,3 +35,4 @@ This project helps users understand how different sorting algorithms work throug
 ---
 
 ## 📂 Project Structure
+
