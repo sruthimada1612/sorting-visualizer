@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Sorting Visualizer</title>
+<style>
+  :root{
+    --bg:#0f1724;
+    --panel:#0b1220;
+    --accent:#06b6d4;
+    --accent-2:#7c3aed;
+    --bar:#38bdf8;
+    --comp:#ef4444;    /* comparison color (red) */
+    --swap:#a3e635;    /* swap color (green) */
+    --done:#94a3b8;
+  }
+  body{
+    margin:0;
+    min-height:100vh;
+    background:linear-gradient(180deg,var(--bg),#071225 120%);
+    color:#e6eef8;
+    font-family:Inter,Segoe UI,Roboto,Arial;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    padding:20px;
+  }
+  .top {
+    width:100%;
+    max-width:1100px;
+    display:flex;
+    gap:12px;
+    align-items:center;
+    justify-content:space-between;
+    flex-wrap:wrap;
+  }
+  h1 { margin:8px 0 6px 0; font-size:20px; }
+  .controls {
+    background:var(--panel);
+    padding:12px;
+    border-radius:8px;
+    display:flex;
+    gap:10px;
+    align-items:center;
+    box-shadow:0 6px 18px rgba(0,0,0,0.5);
+  }
+  .controls > * { font-size:14px; }
+  select, button, input[type=range] {
+    background:#071728;
+    color:var(--accent-2);
+    border:1px solid rgba(255,255,255,0.04);
+    padding:8px 10px;
+    border-radius:6px;
+  }
+  button { cursor:pointer; color:white; background:linear-gradient(90deg,var(--accent-2),var(--accent)); }
+  button:disabled { opacity:0.5; cursor:not-allowed; }
+  .sliders { display:flex; gap:12px; align-items:center; }
+  .array-area {
+    margin-top:18px;
+    width:100%;
+    max-width:1100px;
+    height:420px;
+    background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    border-radius:10px;
+    display:flex;
+    align-items:flex-end;
+    justify-content:center;
+    padding:18px;
+    box-sizing:border-box;
+  }
+  .bar {
+    margin:0 2px;
+    background:var(--bar);
+    width:18px;
+    border-radius:4px 4px 0 0;
+    transition:height 120ms linear, background-color 120ms linear;
+  }
+  .stats {
+    margin-top:12px;
+    width:100%;
+    max-width:1100px;
+    display:flex;
+    gap:18px;
+    align-items:center;
+    justify-content:space-between;
+    color:#cbd5e1;
+  }
+  .stat { font-size:14px; }
+  .footer-note { margin-top:18px; color:#94a3b8; font-size:13px; }
+  @media (max-width:640px){
+    .bar { width:10px; margin:0 1px; }
+    .array-area { height:300px; padding:12px; }
+  }
+</style>
+</head>
+<body>
+
+  <div class="top">
+    <div>
+      <h1>Sorting Visualizer</h1>
+      <div style="color:#9fb6c7; font-size:13px">Visualize sorting algorithms (bubble, selection, insertion, merge, quick)</div>
+    </div>
+
+    <div class="controls" id="controls">
+      <label>
+        Algorithm:
+        <select id="algo">
+          <option value="bubble">Bubble Sort</option>
+          <option value="selection">Selection Sort</option>
+          <option value="insertion">Insertion Sort</option>
+          <option value="merge">Merge Sort</option>
+          <option value="quick">Quick Sort</option>
+        </select>
+      </label>
+
+      <div class="sliders">
+        <label>Size:
+          <input id="size" type="range" min="8" max="120" value="30">
+        </label>
+
+        <label>Speed:
+          <input id="speed" type="range" min="1" max="500" value="120">
+        </label>
+      </div>
+
+      <button id="generateBtn">Generate New Array</button>
+      <button id="startBtn">Start Sorting</button>
+    </div>
+  </div>
+
+  <div class="array-area" id="arrayArea"></div>
+
+  <div class="stats">
+    <div class="stat">Comparisons: <span id="comparisons">0</span></div>
+    <div class="stat">Swaps: <span id="swaps">0</span></div>
+    <div class="stat">Array Size: <span id="sizeLabel">30</span></div>
+    <div class="stat">Speed(ms): <span id="speedLabel">120</span></div>
+  </div>
+
+  <div class="footer-note">Tip: Adjust <strong>Size</strong> and <strong>Speed</strong>. Controls are disabled while sorting.</div>
+
+<script>
+  // Core state
+  let arr = [];
+  const arrayArea = document.getElementById('arrayArea');
+  const sizeInput = document.getElementById('size');
+  const speedInput = document.getElementById('speed');
+  const algoSelect = document.getElementById('algo');
+  const generateBtn = document.getElementById('generateBtn');
+  const startBtn = document.getElementById('startBtn');
+  const comparisonsLabel = document.getElementById('comparisons');
+  const swapsLabel = document.getElementById('swaps');
+  const sizeLabel = document.getElementById('sizeLabel');
+  const speedLabel = document.getElementById('speedLabel');
+  const controls = document.getElementById('controls');
+
+  let comparisons = 0;
+  let swaps = 0;
+  let isSorting = false;
+
+  // Helpers
+  function sleep(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
+  function randInt(min, max) {
+    return Math.floor(Math.random() * (max - min + 1)) + min;
+  }
+
+  // Build array UI
+  function renderArray() {
+    arrayArea.innerHTML = '';
+    const n = arr.length;
+    const maxVal = Math.max(...arr);
+    for (let i = 0; i < n; i++) {
+      const bar = document.createElement('div');
+      bar.className = 'bar';
+      // scale height to fit area (use ratio)
+      const height = Math.round((arr[i] / maxVal) * (arrayArea.clientHeight - 20));
+      bar.style.height = `${height}px`;
+      bar.dataset.index = i;
+      arrayArea.appendChild(bar);
+    }
+  }
+
+  function resetStats() {
+    comparisons = 0; swaps = 0;
+    comparisonsLabel.textContent = comparisons;
+    swapsLabel.textContent = swaps;
+  }
+
+  function updateStats() {
+    comparisonsLabel.textContent = comparisons;
+    swapsLabel.textContent = swaps;
+  }
+
+  // Visual helpers
+  function colorCompare(i, j) {
+    const bars = arrayArea.children;
+    bars[i].style.background = 'var(--comp)';
+    if (bars[j]) bars[j].style.background = 'var(--comp)';
+  }
+  function colorSwap(i, j) {
+    const bars = arrayArea.children;
+    bars[i].style.background = 'var(--swap)';
+    if (bars[j]) bars[j].style.background = 'var(--swap)';
+  }
+  function colorNormal(i, j) {
+    const bars = arrayArea.children;
+    if (bars[i]) bars[i].style.background = 'var(--bar)';
+    if (bars[j]) bars[j].style.background = 'var(--bar)';
+  }
+  function markDone(i) {
+    const bars = arrayArea.children;
+    if (bars[i]) bars[i].style.background = 'var(--done)';
+  }
+
+  // Generate array
+  function generateArray(n = parseInt(sizeInput.value)) {
+    arr = [];
+    const min = 5, max = 100;
+    for (let i = 0; i < n; i++) arr.push(randInt(min, max));
+    resetStats();
+    renderArray();
+    sizeLabel.textContent = n;
+  }
+
+  // Disable/enable controls during sorting
+  function setControlsDisabled(disabled) {
+    isSorting = disabled;
+    sizeInput.disabled = disabled;
+    speedInput.disabled = disabled;
+    algoSelect.disabled = disabled;
+    generateBtn.disabled = disabled;
+    startBtn.disabled = disabled;
+  }
+
+  // Swap in array and update visual heights
+  function swapArray(i, j) {
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+    const bars = arrayArea.children;
+    const maxVal = Math.max(...arr);
+    // update heights for i and j
+    const hi = Math.round((arr[i] / maxVal) * (arrayArea.clientHeight - 20));
+    const hj = Math.round((arr[j] / maxVal) * (arrayArea.clientHeight - 20));
+    bars[i].style.height = hi + 'px';
+    bars[j].style.height = hj + 'px';
+  }
+
+  // Sorting algorithms (async to allow animation)
+  async function bubbleSort() {
+    const n = arr.length;
+    const speed = parseInt(speedInput.value);
+    for (let i = 0; i < n - 1; i++) {
+      for (let j = 0; j < n - i - 1; j++) {
+        comparisons++; updateStats();
+        colorCompare(j, j+1);
+        await sleep(Math.max(5, speed));
+        if (arr[j] > arr[j+1]) {
+          swaps++; updateStats();
+          colorSwap(j, j+1);
+          await sleep(Math.max(5, Math.floor(speed/1.5)));
+          swapArray(j, j+1);
+        }
+        await sleep(Math.max(5, Math.floor(speed/2)));
+        colorNormal(j, j+1);
+      }
+      markDone(n - 1 - i);
+    }
+    // mark remaining as done
+    for (let k = 0; k < n; k++) markDone(k);
+  }
+
+  async function selectionSort() {
+    const n = arr.length;
+    const speed = parseInt(speedInput.value);
+    for (let i = 0; i < n - 1; i++) {
+      let minIdx = i;
+      for (let j = i + 1; j < n; j++) {
+        comparisons++; updateStats();
+        colorCompare(minIdx, j);
+        await sleep(Math.max(5, Math.floor(speed/1.2)));
+        if (arr[j] < arr[minIdx]) {
+          colorNormal(minIdx, null);
+          minIdx = j;
+          // highlight new min
+          colorCompare(minIdx, null);
+          await sleep(Math.max(5, Math.floor(speed/2)));
+        } else {
+          colorNormal(minIdx, j);
+        }
+      }
+      if (minIdx !== i) {
+        swaps++; updateStats();
+        colorSwap(i, minIdx);
+        await sleep(Math.max(5, Math.floor(speed/1.2)));
+        swapArray(i, minIdx);
+        await sleep(Math.max(5, Math.floor(speed/2)));
+        colorNormal(i, minIdx);
+      }
+      markDone(i);
+    }
+    for (let k = 0; k < arr.length; k++) markDone(k);
+  }
+
+  async function insertionSort() {
+    const n = arr.length;
+    const speed = parseInt(speedInput.value);
+    for (let i = 1; i < n; i++) {
+      let key = arr[i];
+      let j = i - 1;
+      while (j >= 0 && arr[j] > key) {
+        comparisons++; updateStats();
+        colorCompare(j, j+1);
+        await sleep(Math.max(5, Math.floor(speed/1.2)));
+        swaps++; updateStats();
+        colorSwap(j, j+1);
+        arr[j+1] = arr[j];
+        const bars = arrayArea.children;
+        const maxVal = Math.max(...arr);
+        bars[j+1].style.height = Math.round((arr[j+1] / maxVal) * (arrayArea.clientHeight - 20)) + 'px';
+        await sleep(Math.max(5, Math.floor(speed/2)));
+        colorNormal(j, j+1);
+        j--;
+      }
+      arr[j+1] = key;
+      // update bar for j+1
+      const bars = arrayArea.children;
+      const maxVal = Math.max(...arr);
+      bars[j+1].style.height = Math.round((arr[j+1] / maxVal) * (arrayArea.clientHeight - 20)) + 'px';
+      await sleep(Math.max(5, Math.floor(speed/2)));
+    }
+    for (let k = 0; k < arr.length; k++) markDone(k);
+  }
+
+  async function mergeSortWrapper() {
+    await mergeSort(0, arr.length - 1);
+    for (let k = 0; k < arr.length; k++) markDone(k);
+  }
+
+  async function mergeSort(l, r) {
+    if (l >= r) return;
+    const mid = Math.floor((l + r) / 2);
+    await mergeSort(l, mid);
+    await mergeSort(mid + 1, r);
+    await merge(l, mid, r);
+  }
+
+  async function merge(l, m, r) {
+    const speed = parseInt(speedInput.value);
+    let left = arr.slice(l, m + 1);
+    let right = arr.slice(m + 1, r + 1);
+    let i = 0, j = 0, k = l;
+    while (i < left.length && j < right.length) {
+      comparisons++; updateStats();
+      colorCompare(k, null);
+      await sleep(Math.max(5, Math.floor(speed/1.4)));
+      if (left[i] <= right[j]) {
+        arr[k] = left[i++];
+      } else {
+        arr[k] = right[j++];
+        swaps++; updateStats();
+        colorSwap(k, null);
+      }
+      // update bar k
+      const bars = arrayArea.children;
+      const maxVal = Math.max(...arr);
+      bars[k].style.height = Math.round((arr[k] / maxVal) * (arrayArea.clientHeight - 20)) + 'px';
+      await sleep(Math.max(4, Math.floor(speed/2)));
+      colorNormal(k, null);
+      k++;
+    }
+    while (i < left.length) {
+      arr[k] = left[i++];
+      const bars = arrayArea.children;
+      const maxVal = Math.max(...arr);
+      bars[k].style.height = Math.round((arr[k] / maxVal) * (arrayArea.clientHeight - 20)) + 'px';
+      await sleep(Math.max(4, Math.floor(speed/2)));
+      k++;
+    }
+    while (j < right.length) {
+      arr[k] = right[j++];
+      const bars = arrayArea.children;
+      const maxVal = Math.max(...arr);
+      bars[k].style.height = Math.round((arr[k] / maxVal) * (arrayArea.clientHeight - 20)) + 'px';
+      await sleep(Math.max(4, Math.floor(speed/2)));
+      k++;
+    }
+  }
+
+  async function quickSortWrapper() {
+    await quickSort(0, arr.length - 1);
+    for (let k = 0; k < arr.length; k++) markDone(k);
+  }
+
+  async function quickSort(l, r) {
+    if (l >= r) return;
+    const speed = parseInt(speedInput.value);
+    let pivot = arr[r];
+    let i = l - 1;
+    for (let j = l; j < r; j++) {
+      comparisons++; updateStats();
+      colorCompare(j, r);
+      await sleep(Math.max(5, Math.floor(speed/1.4)));
+      if (arr[j] < pivot) {
+        i++;
+        swaps++; updateStats();
+        colorSwap(i, j);
+        await sleep(Math.max(5, Math.floor(speed/2)));
+        swapArray(i, j);
+        await sleep(Math.max(5, Math.floor(speed/2)));
+        colorNormal(i, j);
+      } else {
+        colorNormal(j, r);
+      }
+    }
+    swaps++; updateStats();
+    colorSwap(i+1, r);
+    await sleep(Math.max(5, Math.floor(speed/1.4)));
+    swapArray(i+1, r);
+    await sleep(Math.max(5, Math.floor(speed/1.4)));
+    colorNormal(i+1, r);
+    await quickSort(l, i);
+    await quickSort(i+2, r);
+  }
+
+  // Entry point for start
+  async function startSort() {
+    if (isSorting) return;
+    setControlsDisabled(true);
+    resetStats();
+    const algo = algoSelect.value;
+    try {
+      if (algo === 'bubble') await bubbleSort();
+      else if (algo === 'selection') await selectionSort();
+      else if (algo === 'insertion') await insertionSort();
+      else if (algo === 'merge') await mergeSortWrapper();
+      else if (algo === 'quick') await quickSortWrapper();
+    } finally {
+      setControlsDisabled(false);
+    }
+  }
+
+  // Event bindings
+  generateBtn.addEventListener('click', () => generateArray());
+  startBtn.addEventListener('click', () => startSort());
+  sizeInput.addEventListener('input', () => {
+    sizeLabel.textContent = sizeInput.value;
+    generateArray(parseInt(sizeInput.value));
+  });
+  speedInput.addEventListener('input', () => {
+    speedLabel.textContent = speedInput.value;
+  });
+
+  // Initial
+  sizeLabel.textContent = sizeInput.value;
+  speedLabel.textContent = speedInput.value;
+  generateArray(parseInt(sizeInput.value));
+  window.addEventListener('resize', renderArray);
+</script>
+
+</body>
+</html>
